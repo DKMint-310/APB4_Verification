@@ -11,11 +11,16 @@ class apb_txn extends uvm_sequence_item;
   logic        slverr;
   int unsigned wait_cycles;
 
-  // TODO: Add legal address/alignment/strobe constraints.
+  // Out-of-map addresses remain available for negative tests.
+  constraint aligned_address_c { addr[1:0] == 2'b00; }
+  constraint read_strobes_c { if (!write) strb == 4'b0000;}
 
   function new(string name = "apb_txn");
     super.new(name);
   endfunction
 
-  // TODO: Add convert2string/do_copy/do_compare when needed.
+  function string convert2string();
+    return $sformatf("addr=%08h write=%0b wdata=%08h strb=%04b rdata=%08h slverr=%0b waits=%0d",
+                     addr, write, wdata, strb, rdata, slverr, wait_cycles);
+  endfunction
 endclass : apb_txn
