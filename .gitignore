@@ -7,3 +7,4 @@ xsim.dir/
 *.wdb
 *.vcd
 __pycache__/
+/WORKFLOW.md

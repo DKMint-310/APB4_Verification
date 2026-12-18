@@ -12,8 +12,6 @@ preservation. All three runs reported zero UVM errors/fatals. Coverage closure
 is pending.
 
 RTL review also identified potential register updates during SETUP.
-Run results and the remaining verification work are tracked in
-[WORKFLOW.md](WORKFLOW.md).
 
 ## DUT configuration
 

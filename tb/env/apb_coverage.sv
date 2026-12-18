@@ -7,7 +7,7 @@ class apb_coverage extends uvm_subscriber #(apb_txn);
   bit [3:0] sampled_strobes;
   int unsigned sample_count = 0;
 
-  // Starter coverage; full plan and closure criteria are tracked in WORKFLOW.md.
+  // Starter coverage for observed transfers.
   covergroup transfers_cg;
     option.per_instance = 1;
     direction: coverpoint sampled_write {
