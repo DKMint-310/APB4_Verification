@@ -87,7 +87,7 @@ module apb_regs #(
   } rule_t;
 
   logic has_reset_d, has_reset_q;
-  `FFARN(has_reset_q, has_reset_q, 1'b0, pclk_i, preset_ni)
+  `FFARN(has_reset_q, has_reset_d, 1'b0, pclk_i, preset_ni)
   assign has_reset_d = 1'b1;
 
   // signal declarations
