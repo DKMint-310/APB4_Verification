@@ -22,11 +22,15 @@ class apb_monitor extends uvm_monitor;
 
   task run_phase(uvm_phase phase);
     bit reset_reported = 0;
+    bit has_previous = 0;
+    int unsigned idle_cycles = 0;
 
     forever begin
       @(vif.monitor_cb);
       if (vif.monitor_cb.preset_n !== 1'b1) begin
         wait_cycles = 0;
+        idle_cycles = 0;
+        has_previous = 0;
         if (vif.monitor_cb.preset_n === 1'b0 && !reset_reported) begin
           // The payload means reset detected, not the level of preset_n.
           reset_port.write(1'b1);
@@ -47,13 +51,19 @@ class apb_monitor extends uvm_monitor;
           txn.rdata = vif.monitor_cb.prdata;
           txn.slverr = vif.monitor_cb.pslverr;
           txn.wait_cycles = wait_cycles;
+          txn.has_previous = has_previous;
+          txn.idle_cycles = idle_cycles;
           analysis_port.write(txn);
+          has_previous = 1;
+          idle_cycles = 0;
           wait_cycles = 0;
         end else begin
           wait_cycles++;
         end
       end else begin
         wait_cycles = 0;
+        if (has_previous && vif.monitor_cb.psel === 1'b0)
+          idle_cycles++;
       end
     end
   endtask

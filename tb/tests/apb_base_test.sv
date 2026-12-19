@@ -2,6 +2,7 @@ class apb_base_test extends uvm_test;
   `uvm_component_utils(apb_base_test)
 
   apb_agent_cfg cfg;
+  virtual apb_test_ctrl ctrl;
   apb_env env;
 
   function new(string name, uvm_component parent);
@@ -17,6 +18,8 @@ class apb_base_test extends uvm_test;
       `uvm_fatal("APB_NULL_VIF", "The APB virtual interface is null")
 
     cfg.is_active = UVM_ACTIVE;
+    if (!uvm_config_db#(virtual apb_test_ctrl)::get(this, "", "ctrl", ctrl))
+      `uvm_fatal("APB_NO_CTRL", "Missing test controls")
     uvm_config_db#(apb_agent_cfg)::set(this, "env.agent", "cfg", cfg);
     env = apb_env::type_id::create("env", this);
   endfunction
@@ -34,6 +37,27 @@ class apb_base_test extends uvm_test;
 
   task run_phase(uvm_phase phase);
     `uvm_fatal("APB_BASE_TEST", "Select a concrete test such as apb_smoke_test")
+  endtask
+
+  task wait_for_reset_release();
+    do @(cfg.vif.monitor_cb);
+    while (cfg.vif.monitor_cb.preset_n !== 1'b1);
+  endtask
+
+  task pulse_reset();
+    // Caller is at a falling edge, away from the sampling edge.
+    ctrl.reset_request = 1;
+    repeat (2) @(negedge cfg.vif.pclk);
+    ctrl.reset_request = 0;
+    wait_for_reset_release();
+  endtask
+
+  task run_sequence(uvm_phase phase, apb_base_seq seq);
+    phase.raise_objection(this);
+    wait_for_reset_release();
+    seq.start(env.agent.sequencer);
+    finish_traffic();
+    phase.drop_objection(this);
   endtask
 
   // Give the monitor time to publish the final transaction before ending run.

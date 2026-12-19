@@ -3,9 +3,20 @@ param(
     [string]$TestName = 'apb_smoke_test',
     [int]$Seed = 1,
     [string]$VivadoBin = '',
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$CheckDetection
 )
 $ErrorActionPreference = 'Stop'
+$detections = @{
+    apb_timeout_test        = @{ Id = 'APB_TIMEOUT'; Count = 1; Mismatches = 0 }
+    apb_protocol_fault_test = @{ Id = 'APB_PROTOCOL'; Count = 2; Mismatches = 0 }
+    apb_response_fault_test = @{ Id = 'APB_RESPONSE'; Count = 1; Mismatches = 1 }
+}
+$target = @{ Count = 0; Mismatches = 0 }
+if ($CheckDetection) {
+    if (!$detections.ContainsKey($TestName)) { throw "No expected fault for $TestName" }
+    $target = $detections[$TestName]
+}
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $buildDir = Join-Path $projectRoot 'results/tb_compile'
 $runDir = Join-Path $projectRoot "results/runs/${TestName}_seed${Seed}"
@@ -32,6 +43,8 @@ if (-not $SkipBuild) {
 }
 
 $logPath = Join-Path $runDir 'simulate.log'
+# A failed launch must never reuse an old PASS from this test and seed.
+Set-Content -LiteralPath $logPath -Value '' -Encoding ASCII
 # Keep plusargs containing '=' intact through Vivado's Windows batch wrappers.
 $optionsPath = Join-Path $runDir 'xsim.args'
 $simulationOptions = @(
@@ -58,13 +71,24 @@ $errors = [regex]::Match($logText, '(?m)^UVM_ERROR\s*:\s*(\d+)\s*$')
 $fatals = [regex]::Match($logText, '(?m)^UVM_FATAL\s*:\s*(\d+)\s*$')
 $summary = [regex]::Match($logText,
     'Observed=(\d+) mismatches=(\d+) resets=(\d+) expected=(-?\d+)')
-if (-not $errors.Success -or -not $fatals.Success -or -not $summary.Success) {
-    throw "Incomplete UVM/checker report; inspect $logPath"
+$details = [regex]::Matches($logText, '(?m)^UVM_(?:ERROR|FATAL)\s+(?!:)\S.*$')
+$first = ($details | Select-Object -First 3 | ForEach-Object { $_.Value.Trim() }) -join "`n"
+if (!$errors.Success -or !$fatals.Success -or !$summary.Success -or
+    !$logText.Contains("Running test $TestName...")) {
+    throw "Incomplete UVM/checker report for $TestName; inspect $logPath`n$first"
 }
-if ([int]$errors.Groups[1].Value -ne 0 -or [int]$fatals.Groups[1].Value -ne 0 -or
+if ([int]$errors.Groups[1].Value -ne $target.Count -or [int]$fatals.Groups[1].Value -ne 0 -or
     [int]$summary.Groups[1].Value -le 0 -or
-    [int]$summary.Groups[2].Value -ne 0 -or [int]$summary.Groups[3].Value -le 0 -or
+    [int]$summary.Groups[2].Value -ne $target.Mismatches -or [int]$summary.Groups[3].Value -le 0 -or
     [int]$summary.Groups[1].Value -ne [int]$summary.Groups[4].Value) {
-    throw "FAIL: $TestName seed=$Seed; inspect $logPath"
+    throw "FAIL: $TestName seed=$Seed; inspect $logPath`n$first"
+}
+if ($CheckDetection) {
+    $hits = @($details | Where-Object { $_.Value.Contains("[$($target.Id)]") })
+    if ($hits.Count -ne $target.Count -or $details.Count -ne $target.Count) {
+        throw "Wrong diagnostic for $TestName, expected $($target.Id); inspect $logPath`n$first"
+    }
+    Write-Host "DETECTED: $TestName seed=$Seed, $($target.Id) x$($hits.Count). Log: $logPath"
+    return
 }
 Write-Host "PASS: $TestName seed=$Seed, $($summary.Groups[1].Value) observed transfers. Log: $logPath"

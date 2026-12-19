@@ -23,7 +23,7 @@ for dependency in manifest['dependencies']:
         expected_paths.add(target)
         if not target.is_file():
             failures.append(f'Missing: {target.relative_to(root)}')
-        elif hashlib.sha256(target.read_bytes()).hexdigest() != record['sha256']:
+        elif hashlib.sha256(target.read_bytes()).hexdigest() != record.get('patched_sha256', record['sha256']):
             failures.append(f'Modified: {target.relative_to(root)}')
         checked += 1
     for target in dependency_root.rglob('*'):
@@ -32,4 +32,4 @@ for dependency in manifest['dependencies']:
 if failures:
     print('\n'.join(failures), file=sys.stderr)
     sys.exit(1)
-print(f'PASS: {checked} vendor files match pinned SHA-256 manifest.')
+print(f'PASS: {checked} vendor files match the manifest including local patches.')

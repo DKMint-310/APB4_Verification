@@ -10,6 +10,9 @@ class apb_txn extends uvm_sequence_item;
   logic [31:0] rdata;
   logic        slverr;
   int unsigned wait_cycles;
+  // Driver requests extra idle cycles. Monitor reports the actual bus gap.
+  int unsigned idle_cycles = 0;
+  bit has_previous = 0;
 
   // Out-of-map addresses remain available for negative tests.
   constraint aligned_address_c { addr[1:0] == 2'b00; }

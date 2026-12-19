@@ -24,31 +24,47 @@ class apb_driver extends uvm_driver #(apb_txn);
     vif.driver_cb.pprot <= '0;
   endtask
 
+  task drive_setup();
+    vif.driver_cb.psel    <= 1'b1;
+    vif.driver_cb.penable <= 1'b0;
+    vif.driver_cb.paddr   <= req.addr;
+    vif.driver_cb.pwrite  <= req.write;
+    vif.driver_cb.pwdata  <= req.wdata;
+    // Normal sequences constrain read strobes. Allow explicit checker tests.
+    vif.driver_cb.pstrb   <= req.strb;
+    vif.driver_cb.pprot   <= 3'b000;
+  endtask
+
   task run_phase(uvm_phase phase);
+    bit completed;
+    bit prefetched = 0;
     @(vif.driver_cb);
     drive_idle();
 
     forever begin
-      wait (vif.driver_cb.preset_n == 1'b1);
-      seq_item_port.get_next_item(req);
+      if (!prefetched) begin
+        wait (vif.driver_cb.preset_n == 1'b1);
+        seq_item_port.get_next_item(req);
+        @(vif.driver_cb);
+      end
+      completed = 0;
       req.rdata = 'x;
       req.slverr = 'x;
       req.wait_cycles = 0;
 
       begin : transfer
         // Reset may have asserted while get_next_item() was blocked.
-        @(vif.driver_cb);
         if (vif.driver_cb.preset_n !== 1'b1)
           disable transfer;
-
-        // SETUP
-        vif.driver_cb.psel    <= 1'b1;
-        vif.driver_cb.penable <= 1'b0;
-        vif.driver_cb.paddr   <= req.addr;
-        vif.driver_cb.pwrite  <= req.write;
-        vif.driver_cb.pwdata  <= req.wdata;
-        vif.driver_cb.pstrb   <= req.write ? req.strb : 4'b0000;
-        vif.driver_cb.pprot   <= 3'b000;
+        if (req.idle_cycles > 0) begin
+          drive_idle();
+          repeat (req.idle_cycles) begin
+            @(vif.driver_cb);
+            if (vif.driver_cb.preset_n !== 1'b1)
+              disable transfer;
+          end
+        end
+        drive_setup();
 
         @(vif.driver_cb);
         if (vif.driver_cb.preset_n !== 1'b1)
@@ -73,11 +89,19 @@ class apb_driver extends uvm_driver #(apb_txn);
 
         req.rdata  = vif.driver_cb.prdata;
         req.slverr = vif.driver_cb.pslverr;
+        completed = 1;
       end : transfer
 
       // Release the item on completion, reset abort, or timeout.
-      drive_idle();
       seq_item_port.item_done();
+      // A ready successor can drive SETUP on this very completion edge.
+      prefetched = 0;
+      if (completed && cfg.back_to_back) begin
+        seq_item_port.try_next_item(req);
+        prefetched = (req != null);
+      end
+      if (!prefetched)
+        drive_idle();
     end
   endtask
 endclass : apb_driver

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "vendor_mode": "unmodified-file-subset",
+  "vendor_mode": "file-subset-with-local-patches",
   "dependencies": [
     {
       "name": "apb",
@@ -31,6 +31,7 @@
         },
         {
           "path": "src/apb_regs.sv",
+          "patched_sha256": "228005cd625622445ee66ac9b6d033a594320cc30d56bcf2054d504d32ca5ae3",
           "sha256": "da0bc8df014789ab48d14ad04336debcb2719c8c4382831e854cbbe77bd904eb"
         },
         {

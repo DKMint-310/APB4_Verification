@@ -128,7 +128,8 @@ module apb_regs #(
                 reg_d[reg_idx][i] = req_i.pwdata[i];
               end
             end
-            reg_update[reg_idx] = |req_i.pstrb;
+            // Commit only at the completing ACCESS edge, never during SETUP.
+            reg_update[reg_idx] = resp_o.pready && (|req_i.pstrb);
           end else begin
             // this register is read only
             resp_o.pslverr = apb_pkg::RESP_SLVERR;

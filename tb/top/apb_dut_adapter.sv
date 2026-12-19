@@ -1,6 +1,6 @@
 `include "apb/typedef.svh"
 
-module apb_dut_adapter(apb_if bus);
+module apb_dut_adapter(apb_if bus, apb_test_ctrl ctrl);
   typedef logic [31:0] addr_t;
   typedef logic [31:0] data_t;
   typedef logic [3:0] strb_t;
@@ -15,13 +15,16 @@ module apb_dut_adapter(apb_if bus);
   assign request.paddr = bus.paddr;
   assign request.pprot = bus.pprot;
   assign request.psel = bus.psel;
-  assign request.penable = bus.penable;
+  // Delay the DUT's ACCESS as well as the response so stalled writes cannot commit.
+  logic allow_access;
+  apb_wait_fixture delay_access(.bus(bus), .ctrl(ctrl), .allow_access(allow_access));
+  assign request.penable = bus.penable && allow_access;
   assign request.pwrite = bus.pwrite;
   assign request.pwdata = bus.pwdata;
   assign request.pstrb = bus.pstrb;
   assign bus.pready = response.pready;
   assign bus.prdata = response.prdata;
-  assign bus.pslverr = response.pslverr;
+  assign bus.pslverr = response.pslverr ^ ctrl.invert_response;
   assign reg_init = {32'h4150_4234, 32'h0, 32'h0, 32'h0};
 
   apb_regs #(
